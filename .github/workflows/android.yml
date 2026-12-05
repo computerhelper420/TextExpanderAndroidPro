@@ -1,3 +1,4 @@
+
 name: TextExpander Android Pro
 
 on:
@@ -12,17 +13,12 @@ jobs:
     runs-on: ubuntu-24.04
 
     env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_API_LEVEL: 35
+      ANDROID_BUILD_TOOLS: 35.0.0
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
-
-      - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -31,53 +27,51 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: false
+
+      - name: Install Android SDK Components
+        shell: bash
         run: |
-          echo "Android SDK: $ANDROID_HOME"
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)
-          echo "SDK Manager: $SDKMANAGER"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "SDK location: $ANDROID_HOME"
 
-          if [ -z "$SDKMANAGER" ]; then
-            echo "SDK Manager not found!"
-            exit 1
-          fi
-
-          yes | "$SDKMANAGER" --licenses
-
-          "$SDKMANAGER" --install \
+          yes | sdkmanager \
             "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+            "platforms;android-${ANDROID_API_LEVEL}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}"
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
 
       - name: Extract Source ZIP
         run: |
+          test -f TextExpanderAndroidPro_Source.zip
           mkdir -p source
           unzip -q TextExpanderAndroidPro_Source.zip -d source
-          find source -name "*.csproj"
 
       - name: Find Project
         id: project
+        shell: bash
         run: |
           PROJECT=$(find source -name "*.csproj" -print -quit)
-
-          if [ -z "$PROJECT" ]; then
-            echo "Project file not found!"
-            exit 1
-          fi
-
+          test -n "$PROJECT"
           echo "path=$PROJECT" >> "$GITHUB_OUTPUT"
 
       - name: Install MAUI Android Workload
         run: dotnet workload install maui-android
 
       - name: Restore Project
-        run: |
-          dotnet restore "${{ steps.project.outputs.path }}"
+        run: dotnet restore "${{ steps.project.outputs.path }}"
 
-      - name: Build Android APK
+      - name: Build APK
         run: |
           dotnet publish "${{ steps.project.outputs.path }}" \
             -f net10.0-android \
-            -c Debug \
+            -c Release \
             -p:AndroidPackageFormat=apk \
             -o "$GITHUB_WORKSPACE/artifacts"
 
@@ -88,3 +82,4 @@ jobs:
           path: artifacts/*.apk
           if-no-files-found: error
           retention-days: 14
+          
