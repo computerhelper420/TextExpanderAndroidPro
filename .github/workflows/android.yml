@@ -1,4 +1,3 @@
-
 name: TextExpander Android Pro
 
 on:
@@ -11,6 +10,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
+
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
       - name: Checkout Repository
@@ -28,37 +31,47 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Find ZIP File
         run: |
-          if [ ! -f TextExpanderAndroidPro_Source.zip ]; then
-            echo "Source ZIP not found!"
+          echo "Android SDK: $ANDROID_HOME"
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)
+          echo "SDK Manager: $SDKMANAGER"
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "SDK Manager not found!"
             exit 1
           fi
+
+          yes | "$SDKMANAGER" --licenses
+
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Extract Source ZIP
         run: |
           mkdir -p source
           unzip -q TextExpanderAndroidPro_Source.zip -d source
-          echo "Extract completed"
           find source -name "*.csproj"
 
       - name: Find Project
         id: project
         run: |
           PROJECT=$(find source -name "*.csproj" -print -quit)
+
           if [ -z "$PROJECT" ]; then
             echo "Project file not found!"
             exit 1
           fi
-          echo "path=$PROJECT" >> $GITHUB_OUTPUT
+
+          echo "path=$PROJECT" >> "$GITHUB_OUTPUT"
 
       - name: Install MAUI Android Workload
         run: dotnet workload install maui-android
 
       - name: Restore Project
-        run: dotnet restore "${{ steps.project.outputs.path }}"
+        run: |
+          dotnet restore "${{ steps.project.outputs.path }}"
 
       - name: Build Android APK
         run: |
@@ -68,7 +81,7 @@ jobs:
             -p:AndroidPackageFormat=apk \
             -o "$GITHUB_WORKSPACE/artifacts"
 
-      - name: Upload APK Artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: TextExpanderAndroidPro-APK
